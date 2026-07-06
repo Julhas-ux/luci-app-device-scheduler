@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Device Scheduler v2</title>
+	<style>
+		* { margin: 0; padding: 0; box-sizing: border-box; }
+		body { 
+			font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+			background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%);
+			color: #fff;
+			padding: 20px;
+			min-height: 100vh;
+		}
+		.container { max-width: 1200px; margin: 0 auto; }
+		header { 
+			text-align: center;
+			margin-bottom: 40px;
+			padding: 30px;
+			background: rgba(0,0,0,0.3);
+			border-radius: 10px;
+			border-left: 4px solid #00d4ff;
+		}
+		h1 { font-size: 32px; margin-bottom: 10px; }
+		.subtitle { color: #aaa; font-size: 14px; }
+		
+		.grid { 
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 25px;
+			margin-bottom: 30px;
+		}
+		
+		.section { 
+			background: rgba(30, 30, 30, 0.8);
+			border: 1px solid #444;
+			padding: 25px;
+			border-radius: 10px;
+			backdrop-filter: blur(10px);
+		}
+		
+		.section h2 { 
+			margin-bottom: 20px;
+			padding-bottom: 15px;
+			border-bottom: 2px solid #00d4ff;
+			display: flex;
+			align-items: center;
+			gap: 10px;
+		}
+		
+		.status-badge { 
+			background: #28a745;
+			color: #fff;
+			padding: 10px 15px;
+			border-radius: 5px;
+			margin-bottom: 20px;
+			text-align: center;
+			font-weight: bold;
+		}
+		
+		.device-card { 
+			background: rgba(50, 50, 50, 0.7);
+			border: 1px solid #333;
+			padding: 15px;
+			margin: 10px 0;
+			border-radius: 8px;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			transition: all 0.3s ease;
+		}
+		
+		.device-card:hover { 
+			background: rgba(50, 50, 50, 0.9);
+			border-color: #00d4ff;
+			box-shadow: 0 0 15px rgba(0, 212, 255, 0.1);
+		}
+		
+		.device-info { flex: 1; }
+		.device-name { 
+			font-weight: bold;
+			font-size: 15px;
+			margin-bottom: 5px;
+			color: #00d4ff;
+		}
+		.device-detail { 
+			color: #999;
+			font-size: 12px;
+			margin: 3px 0;
+		}
+		
+		.device-time {
+			color: #ffb700;
+			font-size: 11px;
+			margin-top: 5px;
+		}
+		
+		button { 
+			padding: 10px 20px;
+			border: none;
+			border-radius: 5px;
+			cursor: pointer;
+			font-weight: bold;
+			transition: all 0.3s ease;
+			margin-left: 10px;
+		}
+		
+		.btn-add { 
+			background: #28a745;
+			color: #fff;
+		}
+		.btn-add:hover { 
+			background: #218838;
+			box-shadow: 0 0 10px rgba(40, 167, 69, 0.3);
+		}
+		
+		.btn-delete { 
+			background: #dc3545;
+			color: #fff;
+			padding: 8px 15px;
+		}
+		.btn-delete:hover { 
+			background: #c82333;
+			box-shadow: 0 0 10px rgba(220, 53, 69, 0.3);
+		}
+		
+		.empty { 
+			text-align: center;
+			color: #666;
+			padding: 30px;
+			font-style: italic;
+		}
+		
+		.loading { 
+			text-align: center;
+			color: #00d4ff;
+			padding: 20px;
+		}
+		
+		@media (max-width: 768px) {
+			.grid { grid-template-columns: 1fr; }
+			.device-card { flex-direction: column; align-items: flex-start; }
+			button { margin-left: 0; margin-top: 10px; }
+		}
+	</style>
+</head>
+<body>
+	<div class="container">
+		<header>
+			<h1>🔧 Device Scheduler v2</h1>
+			<p class="subtitle">Schedule internet blocking for connected devices - Simple & Fast</p>
+		</header>
+
+		<div class="grid">
+			<!-- Connected Devices -->
+			<div class="section">
+				<h2>📱 Connected Devices</h2>
+				<div class="status-badge">✅ Service Running</div>
+				<div id="connectedDevices" class="loading">Loading...</div>
+			</div>
+
+			<!-- Scheduled Devices -->
+			<div class="section">
+				<h2>⏰ Scheduled Devices</h2>
+				<div id="scheduledDevices" class="empty">No devices scheduled yet</div>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		const API_CONNECTED = '/cgi-bin/device-scheduler/get-connected-devices';
+		const API_SCHEDULED = '/cgi-bin/device-scheduler/get-devices';
+		const API_ADD = '/cgi-bin/device-scheduler/add-device';
+		const API_DELETE = '/cgi-bin/device-scheduler/delete-device';
+
+		window.onload = () => {
+			refresh();
+			// Refresh every 15 seconds
+			setInterval(refresh, 15000);
+		};
+
+		function refresh() {
+			loadConnected();
+			loadScheduled();
+		}
+
+		function loadConnected() {
+			fetch(API_CONNECTED)
+				.then(r => r.json())
+				.then(devices => {
+					let html = '';
+					if (!devices || devices.length === 0) {
+						html = '<div class="empty">No devices connected</div>';
+					} else {
+						devices.forEach(d => {
+							html += `
+								<div class="device-card">
+									<div class="device-info">
+										<div class="device-name">${d.hostname || 'Unknown'}</div>
+										<div class="device-detail">MAC: ${d.mac}</div>
+										<div class="device-detail">IP: ${d.ip}</div>
+									</div>
+									<button class="btn-add" onclick="quickAdd('${d.mac}', '${d.hostname.replace(/'/g, '')}')">Add</button>
+								</div>
+							`;
+						});
+					}
+					document.getElementById('connectedDevices').innerHTML = html;
+				})
+				.catch(e => {
+					document.getElementById('connectedDevices').innerHTML = '<div class="empty" style="color: #ff6b6b;">Error loading devices</div>';
+					console.error(e);
+				});
+		}
+
+		function loadScheduled() {
+			fetch(API_SCHEDULED)
+				.then(r => r.json())
+				.then(devices => {
+					let html = '';
+					if (!devices || devices.length === 0) {
+						html = '<div class="empty">No devices scheduled yet</div>';
+					} else {
+						devices.forEach(d => {
+							html += `
+								<div class="device-card">
+									<div class="device-info">
+										<div class="device-name">${d.name}</div>
+										<div class="device-detail">MAC: ${d.mac}</div>
+										<div class="device-time">📅 ${d.block_date} ⏰ ${d.block_time}</div>
+									</div>
+									<button class="btn-delete" onclick="removeDevice('${d.mac}')">Delete</button>
+								</div>
+							`;
+						});
+					}
+					document.getElementById('scheduledDevices').innerHTML = html;
+				})
+				.catch(e => {
+					document.getElementById('scheduledDevices').innerHTML = '<div class="empty" style="color: #ff6b6b;">Error loading devices</div>';
+					console.error(e);
+				});
+		}
+
+		function quickAdd(mac, hostname) {
+			// Calculate tomorrow
+			let tomorrow = new Date();
+			tomorrow.setDate(tomorrow.getDate() + 1);
+			let dateStr = tomorrow.toISOString().split('T')[0];
+			let timeStr = '14:00';
+
+			fetch(API_ADD, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					name: hostname || 'Device',
+					mac: mac,
+					block_date: dateStr,
+					block_time: timeStr
+				})
+			})
+			.then(r => r.json())
+			.then(res => {
+				if (res.success) {
+					alert(`✅ Added!\n${hostname}\n${dateStr} @ ${timeStr}`);
+					refresh();
+				} else {
+					alert('❌ Error: ' + (res.message || 'Unknown error'));
+				}
+			})
+			.catch(e => {
+				alert('❌ Network error');
+				console.error(e);
+			});
+		}
+
+		function removeDevice(mac) {
+			if (confirm('Delete this device from schedule?')) {
+				fetch(API_DELETE, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ mac })
+				})
+				.then(r => r.json())
+				.then(res => {
+					alert('✅ Deleted!');
+					refresh();
+				})
+				.catch(e => alert('❌ Error deleting'));
+			}
+		}
+	</script>
+</body>
+</html>
